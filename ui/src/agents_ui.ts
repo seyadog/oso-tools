@@ -54,7 +54,7 @@ export class ApprovalQueue {
   private listeners: (() => void)[] = [];
   private pushListeners: ((r: ApprovalRequest) => void)[] = [];
 
-  /** "Allow all": requests are allowed without asking, except those on a production host and sudo, run_with and file transfers. oso remembers it (settings.json), also after a restart. */
+  /** "Allow all": requests are allowed without asking, except those on a production host and sudo and run_with. oso remembers it (settings.json), also after a restart. */
   private allowAllOn = false;
 
   constructor(private ctx: QueueCtx) {}
@@ -73,9 +73,9 @@ export class ApprovalQueue {
     }
   }
 
-  /** What "Allow all" may answer by itself: a command or a tunnel. Never sudo, a command with a secret, or a file transfer: those always wait for a person. */
+  /** What "Allow all" may answer by itself: a command or a tunnel. Never sudo or a command with a secret: those always wait for a person. File copies and commands are covered. */
   private coveredByAllowAll(r: ApprovalRequest): boolean {
-    return !r.production && !["sudo", "run_with", "put", "get"].includes(r.action);
+    return !r.production && !["sudo", "run_with"].includes(r.action);
   }
 
   setAllowAll(on: boolean) {
