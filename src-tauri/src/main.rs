@@ -928,6 +928,13 @@ fn refresh_tray_menu(app: &AppHandle) {
 
 fn main() {
     oso_core::harden_process();
+    // The title bar is drawn by GTK with its light theme unless told otherwise (GNOME's dark preference does not reach GTK3 apps):
+    // ask for the dark one while the window starts. It is taken out again in `setup`, so the programs oso starts do not inherit it.
+    let forced_dark = std::env::var_os("GTK_THEME").is_none();
+    if forced_dark {
+        // SAFETY: single-threaded at this point, nothing else reads the environment yet.
+        unsafe { std::env::set_var("GTK_THEME", "Adwaita:dark") };
+    }
     // oso's command line (`oso unlock`, `oso run -- …`): it talks to the window that is open, and never starts one
     let cli_args: Vec<String> = std::env::args().skip(1).collect();
     // `ssh` started by `oso ssh` runs this same program to ask for a saved password (SSH_ASKPASS)
@@ -1009,6 +1016,10 @@ fn main() {
             }
         })
         .setup(move |app| {
+            if forced_dark {
+                // SAFETY: only this setup closure touches it; GTK has already read it
+                unsafe { std::env::remove_var("GTK_THEME") };
+            }
             // the icon in the top bar: click opens the window; the menu opens, locks the vault or quits
             {
                 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
