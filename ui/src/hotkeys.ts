@@ -66,6 +66,7 @@ export const DEFAULTS: Record<string, string | string[]> = {
   "panel.agents": "Mod+Shift+6",
   "panel.accounts": "Mod+Shift+5",
   "panel.kubernetes": "Mod+Shift+7",
+  "panel.networks": "Mod+Shift+8",
 };
 
 /** What each action does, for the settings screen and the sheet of shortcuts: it comes from the one list of actions. */

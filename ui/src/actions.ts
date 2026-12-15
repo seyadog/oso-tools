@@ -91,6 +91,7 @@ export const ACTIONS: ActionDef[] = [
   { id: "panel.agents", label: "Left panel: AI agents", describe: "Left panel: AI agents and activity", icon: "agent" },
   { id: "panel.tunnels", label: "Left panel: Tunnels", describe: "Left panel: Tunnels", icon: "tunnel" },
   { id: "panel.kubernetes", label: "Left panel: Kubernetes", describe: "Left panel: Kubernetes clusters", icon: "helm", keywords: "k8s kubectl cluster pods" },
+  { id: "panel.networks", label: "Left panel: Networks", describe: "Left panel: Networks (switch Tailscale, Headscale and VPNs on and off)", icon: "network", keywords: "vpn tailscale headscale wireguard on off" },
   { id: "panel.accounts", label: "Left panel: Accounts", describe: "Left panel: Accounts", icon: "user" },
   // tools and settings
   { id: "snippets.open", label: "Snippets…", describe: "Snippets: saved commands you run often", icon: "snippet", keywords: "saved commands" },

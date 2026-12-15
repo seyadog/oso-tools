@@ -15,7 +15,7 @@ import { parseHostKeyWarning } from "./hostkey";
 import { Pane } from "./pane";
 import { MAX_TRIES, fatalReason, retryDelay, worthRetrying } from "./reconnect";
 import { Id, Rect, Side, autoSide, dockSide, dockZone, leaves } from "./tree";
-import { accountsRows } from "./accounts_ui";
+import { accountsRows, networkRows } from "./accounts_ui";
 import { connectAiDialog } from "./ai_ui";
 import { shortcutsSheet } from "./shortcuts_ui";
 import { State as StartState, StepId, startCard } from "./start_ui";
@@ -1670,6 +1670,9 @@ export class App {
       case "accounts":
         this.renderAccounts();
         break;
+      case "networks":
+        this.renderNetworks();
+        break;
       case "agents":
         this.rpanel.render(true);
         break;
@@ -2107,6 +2110,16 @@ export class App {
 
   /** Secrets shown in the left panel for a few seconds (by id). */
   private secretShown = new Map<number, string>();
+
+  /** The Networks panel: every Tailscale/Headscale daemon and VPN that can be switched on and off (Mullvad is left alone). */
+  private renderNetworks() {
+    const nets = this.accountsView?.networks ?? [];
+    const { head, open } = this.secHead("networks", "Networks", nets.length ? String(nets.length) : "", [["Refresh", "Ask the networks again", () => void this.refreshAccounts()]]);
+    this.treeEl.append(head);
+    if (!open) return;
+    if (nets.length) return void networkRows(this.treeEl, nets, this.be, () => this.refreshAccounts());
+    this.treeEl.append(this.emptyBox("No Tailscale, Headscale or VPN of NetworkManager found on this computer. Wi-Fi and ethernet are the desktop's, and Mullvad is left alone.", [["Check again", () => void this.refreshAccounts(), false, "empty-check-networks"]]));
+  }
 
   private renderAccounts() {
     const v = this.accountsView;
@@ -2679,6 +2692,7 @@ export class App {
       case "panel.secrets":
       case "panel.tunnels":
       case "panel.accounts":
+      case "panel.networks":
       case "panel.agents":
         return this.toggleSection(arg as Exclude<Section, "">);
       case "sidebar.toggle":

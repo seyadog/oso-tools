@@ -2,7 +2,7 @@
 // right, and a focus mode that hides all of them. This file holds the parts that are decisions and not drawing, so they
 // can be tested: which sections exist, what a click on the rail does, how wide the panel may be, what is remembered.
 
-export type Section = "servers" | "secrets" | "tunnels" | "kubernetes" | "accounts" | "agents" | "";
+export type Section = "servers" | "secrets" | "tunnels" | "kubernetes" | "accounts" | "networks" | "agents" | "";
 
 /** The rail, top to bottom. `action` is the shortcut that opens it (see hotkeys.ts). */
 export const SECTIONS: { key: Exclude<Section, "">; label: string; icon: string; action: string }[] = [
@@ -11,6 +11,7 @@ export const SECTIONS: { key: Exclude<Section, "">; label: string; icon: string;
   { key: "tunnels", label: "Tunnels", icon: "tunnel", action: "panel.tunnels" },
   { key: "kubernetes", label: "Kubernetes", icon: "helm", action: "panel.kubernetes" },
   { key: "accounts", label: "Accounts", icon: "user", action: "panel.accounts" },
+  { key: "networks", label: "Networks", icon: "network", action: "panel.networks" },
   { key: "agents", label: "Activity", icon: "agent", action: "panel.agents" },
 ];
 

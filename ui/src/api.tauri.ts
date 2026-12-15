@@ -61,6 +61,7 @@ export function tauriBackend(): Backend {
     vaultMinutes: () => call("vault_minutes"),
     allowAll: () => call("allow_all"),
     setAllowAll: (on) => call("set_allow_all", { on }),
+    networkSet: (id, on) => call("network_set", { id, on }),
     allowProd: () => call("allow_prod"),
     setAllowProd: (on) => call("set_allow_prod", { on }),
     setVaultMinutes: (minutes) => call("set_vault_minutes", { minutes }),

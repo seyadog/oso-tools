@@ -1131,7 +1131,7 @@ impl Engine {
 
     /// The accounts of GitHub and Tailscale and which is active. A tool that is not installed says so (`installed: false`).
     pub fn accounts(&self) -> AccountsView {
-        AccountsView { github: accounts::github(&*self.runner), tailscale: accounts::tailscale(&*self.runner) }
+        AccountsView { github: accounts::github(&*self.runner), tailscale: accounts::tailscale(&*self.runner), networks: crate::networks::list(&*self.runner, &crate::networks::tailscale_sockets()) }
     }
 
     /// Switches the account of a tool (`github` or `tailscale`).
@@ -1142,6 +1142,11 @@ impl Engine {
             _ => Err("unknown tool".into()),
         }
         .map_err(|m| anyhow!("{m}"))
+    }
+
+    /// Switches a private network on or off (`id` as `accounts().networks` gives it).
+    pub fn network_set(&mut self, id: &str, on: bool) -> Result<()> {
+        crate::networks::set(&*self.runner, &crate::networks::tailscale_sockets(), id, on).map_err(|m| anyhow!("{m}"))
     }
 
     /// The accounts a Space (or General) asks for that are not the ones in use: what to ask the person before switching.

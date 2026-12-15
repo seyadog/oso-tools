@@ -615,6 +615,7 @@ mark.sudo { background: rgba(255, 215, 100, .2); color: var(--amber); border-rad
 .rail-btn[data-rail="secrets"] { --c: #f0b45a; }
 .rail-btn[data-rail="tunnels"] { --c: #4cc9b0; }
 .rail-btn[data-rail="accounts"] { --c: #f08fb5; }
+.rail-btn[data-rail="networks"] { --c: #6ee0ff; }
 .rail-btn[data-rail="agents"] { --c: #b79cff; }
 .rail-btn[data-act="vault"] { --c: #f0b45a; }
 .rail-btn[data-act="vault"].open { --c: var(--green); }

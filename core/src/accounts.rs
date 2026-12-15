@@ -56,6 +56,9 @@ pub struct ToolAccounts {
 pub struct AccountsView {
     pub github: ToolAccounts,
     pub tailscale: ToolAccounts,
+    /// The private networks that can be switched on and off (see `networks.rs`).
+    #[serde(default)]
+    pub networks: Vec<crate::networks::Network>,
 }
 
 // ------------------------------------------------------------------ GitHub

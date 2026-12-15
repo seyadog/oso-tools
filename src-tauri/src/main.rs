@@ -226,6 +226,11 @@ fn account_use(state: State<AppState>, tool: String, id: String) -> Res<()> {
 }
 
 #[tauri::command]
+fn network_set(state: State<AppState>, id: String, on: bool) -> Res<()> {
+    engine!(state).network_set(&id, on).map_err(err)
+}
+
+#[tauri::command]
 fn network_accept(state: State<AppState>, server_id: u64) -> Res<()> {
     engine!(state).network_accept(server_id);
     Ok(())
@@ -1258,6 +1263,7 @@ fn main() {
             local_sudo_secret,
             space_profile_migration,
             accounts,
+            network_set,
             account_use,
             network_accept,
             set_view_all,

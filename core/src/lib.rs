@@ -2,6 +2,7 @@
 //! sessions (`session`) and the background server that keeps them alive when the window closes (`daemon`).
 
 pub mod accounts;
+pub mod networks;
 pub mod agent;
 pub mod agents;
 pub mod procscan;

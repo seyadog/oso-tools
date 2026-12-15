@@ -152,9 +152,18 @@ export interface ToolAccounts {
   accounts: Account[];
   error: string | null;
 }
+/** A private network that can be switched on and off: a Tailscale/Headscale daemon or a VPN of NetworkManager (never Mullvad). */
+export interface Network {
+  id: string;
+  name: string;
+  kind: "tailscale" | "headscale" | "vpn";
+  detail: string;
+  on: boolean;
+}
 export interface AccountsView {
   github: ToolAccounts;
   tailscale: ToolAccounts;
+  networks?: Network[];
 }
 export interface Proxy {
   /** 0 for one that is not saved yet. */
@@ -410,6 +419,8 @@ export interface Backend {
   /** What turning the old profiles into Spaces did at start-up; null when nothing (or it was told). */
   spaceProfileMigration(): Promise<ProfileMigration | null>;
   accounts(): Promise<AccountsView>;
+  /** Switches a private network on or off. */
+  networkSet(id: string, on: boolean): Promise<void>;
   accountUse(tool: "github" | "tailscale", id: string): Promise<void>;
   /** "Connect anyway": the next open of this server skips the network question. */
   networkAccept(serverId: number): Promise<void>;

@@ -71,9 +71,9 @@ describe("the width", () => {
 });
 
 describe("the rail and the left panel", () => {
-  it("has the six sections in the order asked for, each with its own shortcut", () => {
-    expect(SECTIONS.map((x) => x.key)).toEqual(["servers", "secrets", "tunnels", "kubernetes", "accounts", "agents"]);
-    for (const sec of SECTIONS) expect(DEFAULTS[sec.action], sec.key).toMatch(/^Mod\+Shift\+[1-7]$/);
+  it("has the seven sections in the order asked for, each with its own shortcut", () => {
+    expect(SECTIONS.map((x) => x.key)).toEqual(["servers", "secrets", "tunnels", "kubernetes", "accounts", "networks", "agents"]);
+    for (const sec of SECTIONS) expect(DEFAULTS[sec.action], sec.key).toMatch(/^Mod\+Shift\+[1-8]$/);
   });
   it("a click opens only that section, a second click closes it, another one swaps it", () => {
     expect(clickSection("", "secrets")).toBe("secrets");

@@ -350,6 +350,10 @@ const clusters: Cluster[] = [];
     vaultMinutes: async () => mockMinutes,
     allowAll: async () => mockAllowAll,
     setAllowAll: async (on) => void (mockAllowAll = on),
+    networkSet: async (id, on) => {
+      const n = (tools.networks ?? []).find((x) => x.id === id);
+      if (n) n.on = on;
+    },
     allowProd: async () => mockAllowProd,
     setAllowProd: async (on) => void (mockAllowProd = on),
     setVaultMinutes: async (m) => void (mockMinutes = m),
