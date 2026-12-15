@@ -335,6 +335,7 @@ const clusters: Cluster[] = [];
       return [];
     },
     onApproval: (f) => void (approvalHandler = f),
+    onApprovalGone: () => {},
     approvalAnswer: async (id, decision) => {
       approvalAnswers.push([id, decision]);
       return true;

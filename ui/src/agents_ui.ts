@@ -95,6 +95,13 @@ export class ApprovalQueue {
     this.pushListeners.forEach((f) => f(r));
   }
 
+  /** The engine gave up waiting for this one (no answer in time): no card for it any more. */
+  drop(id: number) {
+    if (!this.queue.some((x) => x.id === id)) return;
+    this.queue = this.queue.filter((x) => x.id !== id);
+    this.changed();
+  }
+
   /** Called when a new request arrives (not when one is answered). */
   onPush(f: (r: ApprovalRequest) => void) {
     this.pushListeners.push(f);

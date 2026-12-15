@@ -624,6 +624,7 @@ impl Handler {
             Scope::General => json!({ "name": "General", "notes": "", "folders": [] }),
         };
         let focus = self.focus_view(&e, &scope);
+        e.clusters.refresh();
         let clusters: Vec<Value> = e.clusters.list().iter().map(|c| json!({ "name": c.name, "environment": env_word(c.env_kind), "namespace": c.namespace, "notes": c.notes, "through": c.via_server.and_then(|id| e.store.server(id)).map(|s| s.name.clone()) })).collect();
         let vault = {
             let minutes = crate::settings::Settings::load().vault_minutes.clamp(5, 24 * 60);
@@ -889,7 +890,10 @@ impl Handler {
         if !needs_prompt {
             opts.argv.extend(["-T".into(), "-o".into(), "BatchMode=yes".into()]);
         }
-        opts.argv.extend(["--".into(), target, command.to_string()]);
+        // With a typed login, the stdin bytes must wait until ssh is logged in (the login prompt reads the same
+        // terminal and would eat them): the remote side announces itself first, and run_in_pty waits for that.
+        let command = if needs_prompt && stdin.is_some() { format!("printf '%s\\n' {READY_MARK} >&2; {command}") } else { command.to_string() };
+        opts.argv.extend(["--".into(), target, command]);
         let result = if needs_prompt { run_in_pty(opts, timeout, stdin) } else { run_plain(opts, timeout, stdin) };
         Ok((result, needs_prompt, hide))
     }
@@ -1206,16 +1210,19 @@ impl Handler {
                 Ok(s) => s,
                 Err(m) => return no(m),
             };
+            // a locked vault may hide the sudo password: unlock first. No saved password is fine: once the person approves,
+            // it runs `sudo -n` (works with NOPASSWD)
             if !e.vault.is_unlocked() {
                 return no("oso's vault is locked: ask the person to unlock it, then try again.");
             }
-            let Some(secret) = e.vault.links(LOCAL).sudo.filter(|_| e.vault.get(LOCAL, crate::vault::Kind::Sudo).is_some()) else {
-                return no("No sudo password is saved for this computer: the person can add it in oso (Secrets → This computer's sudo password).");
-            };
-            // in a Space, the password of this computer is one more secret that has to be in it
-            if let Scope::Space(sp) = &scope {
-                if !sp.has_secret(secret) {
-                    return no("This Space does not include the sudo password of this computer: the person can add it to the Space in oso.");
+            {
+                if let Some(secret) = e.vault.links(LOCAL).sudo.filter(|_| e.vault.get(LOCAL, crate::vault::Kind::Sudo).is_some()) {
+                    // in a Space, the password of this computer is one more secret that has to be in it
+                    if let Scope::Space(sp) = &scope {
+                        if !sp.has_secret(secret) {
+                            return no("This Space does not include the sudo password of this computer: the person can add it to the Space in oso.");
+                        }
+                    }
                 }
             }
         }
@@ -1233,17 +1240,27 @@ impl Handler {
                 return no("The user did not allow this command.");
             }
         }
-        let (mut pw, hide) = {
+        let (pw, hide) = {
             let mut e = self.engine();
-            let Some(p) = e.vault.get(LOCAL, crate::vault::Kind::Sudo) else { return no("The sudo password is gone: the vault changed.") };
-            (Zeroizing::new(p), e.vault.values_to_hide())
+            let pw = if e.vault.is_unlocked() { e.vault.get(LOCAL, crate::vault::Kind::Sudo).map(Zeroizing::new) } else { None };
+            (pw, e.vault.values_to_hide())
         };
         let mut cmd = Command::new(&self.sudo_program);
-        // -S: the password comes on stdin, once; -k: a cached ticket is not trusted; no prompt text to confuse the output
-        cmd.args(["-S", "-k", "-p", "", "--", "sh", "-c", command]);
-        let input = format!("{}\n", pw.as_str()).into_bytes();
-        pw.clear();
-        let result = run_capture(cmd, Some(input), timeout);
+        let input = match pw {
+            Some(mut pw) => {
+                // -S: the password comes on stdin, once; -k: a cached ticket is not trusted; no prompt text to confuse the output
+                cmd.args(["-S", "-k", "-p", "", "--", "sh", "-c", command]);
+                let input = format!("{}\n", pw.as_str()).into_bytes();
+                pw.clear();
+                Some(input)
+            }
+            None => {
+                // nothing saved: never wait for a password nobody can type
+                cmd.args(["-n", "--", "sh", "-c", command]);
+                None
+            }
+        };
+        let result = run_capture(cmd, input, timeout);
         self.finish_local(ctx, "sudo", "this computer", command, result, &hide)
     }
 
@@ -1265,12 +1282,16 @@ impl Handler {
                 Ok(s) => s,
                 Err(m) => return no(m),
             };
-            let Some(secret) = e.vault.links(t.id).sudo.filter(|_| e.vault.get(t.id, crate::vault::Kind::Sudo).is_some()) else {
-                return no(format!("No sudo password is saved for {}: the person can add it in oso (edit the server), or run the command in a terminal of oso.", t.name));
-            };
-            if let Scope::Space(sp) = &scope {
-                if !sp.has_secret(secret) {
-                    return no(format!("This Space does not include the sudo password of {}: the person can add it to the Space in oso.", t.name));
+            if !e.vault.is_unlocked() {
+                return no("oso's vault is locked: ask the person to unlock it, then try again.");
+            }
+            {
+                if let Some(secret) = e.vault.links(t.id).sudo.filter(|_| e.vault.get(t.id, crate::vault::Kind::Sudo).is_some()) {
+                    if let Scope::Space(sp) = &scope {
+                        if !sp.has_secret(secret) {
+                            return no(format!("This Space does not include the sudo password of {}: the person can add it to the Space in oso.", t.name));
+                        }
+                    }
                 }
             }
         }
@@ -1286,17 +1307,21 @@ impl Handler {
                 return no("The user did not allow this command.");
             }
         }
-        let mut pw = {
+        let pw = {
             let mut e = self.engine();
-            let Some(p) = e.vault.get(t.id, crate::vault::Kind::Sudo) else { return no("The sudo password is gone: the vault changed.") };
-            Zeroizing::new(p)
+            if e.vault.is_unlocked() { e.vault.get(t.id, crate::vault::Kind::Sudo).map(Zeroizing::new) } else { None }
         };
-        let input = format!("{}\n", pw.as_str()).into_bytes();
-        pw.clear();
-        // -k: a cached ticket is not trusted; -p '': no prompt text in the output
-        let remote = format!("sudo -S -k -p '' -- sh -c {}", crate::k8s::quote(command));
+        // -k: a cached ticket is not trusted; -p '': no prompt text in the output. No saved password: `sudo -n` (NOPASSWD).
+        let (input, remote) = match pw {
+            Some(mut pw) => {
+                let input = format!("{}\n", pw.as_str()).into_bytes();
+                pw.clear();
+                (Some(input), format!("sudo -S -k -p '' -- sh -c {}", crate::k8s::quote(command)))
+            }
+            None => (None, format!("sudo -n -- sh -c {}", crate::k8s::quote(command))),
+        };
         let started = Instant::now();
-        let (result, _, hide) = match self.exec_remote_in(&t, &remote, timeout, Some(input)) {
+        let (result, _, hide) = match self.exec_remote_in(&t, &remote, timeout, input) {
             Ok(r) => r,
             Err(m) => return no(m),
         };
@@ -1423,7 +1448,8 @@ impl Handler {
         }
         let timeout_s = args.get("timeout_seconds").and_then(Value::as_u64).unwrap_or(DEFAULT_TIMEOUT).clamp(1, MAX_TIMEOUT);
         let (cluster, via) = {
-            let e = self.engine();
+            let mut e = self.engine();
+            e.clusters.refresh();
             let c = match e.clusters.find(name) {
                 Ok(c) => c.clone(),
                 Err(m) => return no(m),
@@ -1478,7 +1504,8 @@ impl Handler {
             return Err("That is not a command oso will run for the list.".into());
         }
         let (cluster, target) = {
-            let e = self.engine();
+            let mut e = self.engine();
+            e.clusters.refresh();
             let c = e.clusters.get(id).cloned().ok_or("That cluster no longer exists.")?;
             let t = match c.via_server {
                 Some(sid) => {
@@ -1532,7 +1559,61 @@ impl Handler {
 
     // ------------------------------------------------------------ tunnels
 
+    /// `oso_tunnel` with a `server`: a tunnel that is not saved (port `local_port` of this computer to `remote_host:remote_port`
+    /// seen from the server). Starting it asks the user, always; it is gone when it is stopped or oso closes.
+    fn tunnel_adhoc(&self, ctx: &Ctx, server: &str, args: &Value) -> Value {
+        let Some(action) = args.get("action").and_then(Value::as_str).filter(|a| matches!(*a, "start" | "stop")) else {
+            return no("`action` is start or stop.");
+        };
+        let port = |k: &str| args.get(k).and_then(Value::as_u64).filter(|p| (1..=65535).contains(p)).map(|p| p as u16);
+        let Some(local) = port("local_port") else { return no("A new tunnel needs `local_port` (1-65535, on this computer).") };
+        let t = match self.target(ctx, server) {
+            Ok(t) => t,
+            Err(m) => return no(m),
+        };
+        let forward_id = (crate::k8s::TUNNEL_BASE << 1) + u64::from(local);
+        if action == "stop" {
+            self.engine().tunnel_stop(t.id, forward_id);
+            self.log_why(ctx, "tunnel", &t, &format!("stop port {local}"), "allowed_without_asking", "Automatic: stopping a tunnel does not ask.", |_| {});
+            return ok(json!({ "tunnel": local, "state": "off" }));
+        }
+        let remote_host = args.get("remote_host").and_then(Value::as_str).map(str::trim).filter(|h| !h.is_empty()).unwrap_or("127.0.0.1").to_string();
+        if remote_host.len() > 253 || !remote_host.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':' | '_')) {
+            return no("`remote_host` is a host name or an address.");
+        }
+        let Some(remote) = port("remote_port") else { return no("A new tunnel needs `remote_port` (1-65535, on the remote side).") };
+        if t.policy == AiPolicy::Blocked {
+            self.log_why(ctx, "tunnel", &t, "new tunnel", "blocked", "The server's policy is \u{201c}blocked\u{201d}: AI agents cannot use it.", |_| {});
+            return no("This server is blocked for AI agents.");
+        }
+        let desc = format!("start a new tunnel: port {local} of this computer -> {remote_host}:{remote} through {}", t.name);
+        match self.ask(ctx, "tunnel", &t.name, &desc, t.env == Some(EnvKind::Production), false) {
+            Decision::Once | Decision::AlwaysRead | Decision::Hour => self.log_why(ctx, "tunnel", &t, &desc, "allowed", "Starting a tunnel always asks: you allowed it.", |_| {}),
+            _ => {
+                self.log_why(ctx, "tunnel", &t, &desc, "denied", "Starting a tunnel always asks: you denied it (or nobody answered in time).", |_| {});
+                return no("The user did not allow this.");
+            }
+        }
+        let name = args.get("name").and_then(Value::as_str).unwrap_or("").chars().take(60).collect::<String>();
+        let fwd = crate::store::Forward { id: forward_id, name, auto: false, kind: crate::store::ForwardKind::Local, bind_port: local, host: remote_host, port: remote };
+        if let Err(e) = self.engine().tunnel_start_fwd(t.id, fwd, true) {
+            return no(format!("Could not start it: {e:?}"));
+        }
+        let end = Instant::now() + Duration::from_secs(8);
+        loop {
+            let st = self.engine().tunnels().into_iter().find(|x| x.server_id == t.id && x.forward_id == forward_id);
+            match st {
+                Some(x) if x.state != "starting" => return ok(json!({ "local_port": local, "state": x.state, "message": x.message })),
+                _ if Instant::now() > end => return ok(json!({ "local_port": local, "state": "starting", "message": "still connecting" })),
+                _ => std::thread::sleep(Duration::from_millis(150)),
+            }
+        }
+    }
+
     fn tunnel(&self, ctx: &Ctx, args: &Value) -> Value {
+        if let Some(server) = args.get("server").and_then(Value::as_str).filter(|s| !s.trim().is_empty()) {
+            return self.tunnel_adhoc(ctx, server, args);
+        }
         let (Some(name), Some(action)) = (args.get("name").and_then(Value::as_str), args.get("action").and_then(Value::as_str)) else {
             return no("oso_tunnel needs `name` and `action` (start or stop).");
         };
@@ -1592,16 +1673,22 @@ fn run_plain(opts: SpawnOpts, timeout: Duration, stdin: Option<Vec<u8>>) -> Resu
     run_capture(cmd, stdin, timeout).map_err(|e| e.to_string())
 }
 
+/// Printed by the remote side once the login is done: only then is the sudo password written to the terminal.
+const READY_MARK: &str = "OSO-LOGIN-DONE-7f3a";
+
 /// `ssh` in a terminal nobody sees, so that the saved password is typed at its prompt. Everything it prints is mixed.
 fn run_in_pty(opts: SpawnOpts, timeout: Duration, stdin: Option<Vec<u8>>) -> Result<Captured, String> {
     let mut job = Job::spawn(opts).map_err(|e| format!("{e:#}"))?;
     // the login password comes through SSH_ASKPASS, so the terminal's input is only read by the remote command: the sudo
     // password typed here waits in the terminal until ssh passes it on
-    if let Some(bytes) = stdin {
-        job.write(&bytes);
-    }
+    let mut pending = stdin;
     let end = Instant::now() + timeout;
     let code = loop {
+        if pending.is_some() && job.output().contains(READY_MARK) {
+            if let Some(bytes) = pending.take() {
+                job.write(&bytes);
+            }
+        }
         if let Some(c) = job.poll() {
             break Some(c as i32);
         }
@@ -1617,7 +1704,7 @@ fn run_in_pty(opts: SpawnOpts, timeout: Duration, stdin: Option<Vec<u8>>) -> Res
     // the question that was answered is not output
     let clean: Vec<&str> = text.lines().filter(|l| {
         let t = l.trim().to_lowercase();
-        !(t.ends_with("password:") || t.contains("passphrase for") && t.ends_with(':'))
+        !(t.contains(&READY_MARK.to_lowercase()) || t.ends_with("password:") || t.contains("passphrase for") && t.ends_with(':'))
     }).collect();
     Ok(Captured { stdout: clean.join("\n"), stderr: String::new(), code, timed_out: code.is_none() })
 }

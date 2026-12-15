@@ -298,11 +298,13 @@ fn sudo_on_a_server_with_no_saved_sudo_password_says_so_instead_of_failing_quiet
     let denied = call(&r, "oso_sudo", json!({ "host": "bare", "command": "true" }));
     assert_eq!(denied["ok"], false, "{denied}");
     assert!(asked.lock().unwrap()[0].command.contains("sudo true"));
-    // a server with no sudo password saved is told so, without asking
+    // a server with no sudo password saved still asks, and once allowed it runs `sudo -n` (no password to type)
     let none = add_server(&r, &sshd, "nopw", None, AiPolicy::ReadOnlyAuto, "");
     let _ = none;
+    let asked_nopw = person(&r.approvals, |_| Decision::Deny);
     let nopw = call(&r, "oso_sudo", json!({ "host": "nopw", "command": "true" }));
-    assert!(nopw.to_string().contains("No sudo password is saved for nopw"), "{nopw}");
+    assert_eq!(nopw["ok"], false, "{nopw}");
+    assert!(asked_nopw.lock().unwrap()[0].command.contains("sudo true"), "it asks even with no password saved");
     person(&r.approvals, |_| Decision::Once);
     // a sudo that worked (exit 0, nothing masked) gets no warning at all
     if std::process::Command::new("sudo").arg("-V").output().is_ok_and(|o| o.status.success()) {
@@ -386,9 +388,11 @@ fn sudo_on_this_computer_types_the_password_and_the_password_never_comes_back() 
     let q = seen.lock().unwrap()[0].clone();
     assert_eq!((q.action.as_str(), q.host.as_str(), q.command.as_str()), ("sudo", "this computer", "sudo systemctl restart x"));
     assert!(!std::fs::read_to_string(r.handler.audit_path()).unwrap().contains(TRAP_SUDO));
-    // no sudo password saved, or the vault locked: said in words
+    // no sudo password saved: it still asks, and runs `sudo -n`; the vault locked: said in words
     r.engine.lock().unwrap().vault_set(0, true, None).unwrap();
-    assert!(call(&r, "oso_sudo", json!({ "command": "ls" }))["error"].as_str().unwrap().contains("No sudo password"));
+    let nopw = call(&r, "oso_sudo", json!({ "command": "ls" }));
+    assert_eq!(nopw["ok"], true, "{nopw}");
+    assert!(nopw["result"]["stderr"].as_str().unwrap().contains("-n -- sh -c ls"), "{nopw}");
     r.engine.lock().unwrap().vault_lock();
     assert!(call(&r, "oso_sudo", json!({ "command": "ls" }))["error"].as_str().unwrap().contains("locked"));
 }

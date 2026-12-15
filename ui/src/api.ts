@@ -434,6 +434,8 @@ export interface Backend {
   integrationPlan(agent: string, install: boolean): Promise<{ path: string; changed: boolean; diff: string }[]>;
   integrationApply(agent: string, install: boolean): Promise<string[]>;
   onApproval(f: (r: ApprovalRequest) => void): void;
+  /** A request nobody answered in time is gone: its card must go too. */
+  onApprovalGone(f: (id: number) => void): void;
   approvalAnswer(id: number, decision: ApprovalDecision): Promise<boolean>;
   auditRecent(limit: number): Promise<AuditEntry[]>;
   /** The whole command and output of one request (what Details shows); `null` for an old log line. */

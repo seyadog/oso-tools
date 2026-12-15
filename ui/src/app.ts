@@ -156,6 +156,7 @@ export class App {
     });
     void this.approvals.restore();
     this.be.onApproval((r) => this.approvals.push(r));
+    this.be.onApprovalGone((id) => this.approvals.drop(id));
     this.rpanel = new RightPanel({
       be: this.be,
       queue: this.approvals,

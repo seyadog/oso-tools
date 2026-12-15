@@ -66,8 +66,8 @@ pub fn tools() -> Value {
         },
         {
             "name": "oso_tunnel",
-            "description": "Start or stop one of the saved tunnels (a port forward through a server, listed by oso_context). Starting it asks the user; stopping does not.",
-            "inputSchema": { "type": "object", "properties": { "name": { "type": "string", "description": "The tunnel's name." }, "action": { "type": "string", "enum": ["start", "stop"] } }, "required": ["name", "action"], "additionalProperties": false },
+            "description": "Start or stop a tunnel (a port forward through a server). Either one of the saved tunnels listed by oso_context (give `name`), or a new one that is not saved (give `server`, `local_port`, `remote_port`, and `remote_host` if it is not the server itself). Starting it asks the user; stopping does not.",
+            "inputSchema": { "type": "object", "properties": { "name": { "type": "string", "description": "The saved tunnel's name (or just a label for a new one)." }, "action": { "type": "string", "enum": ["start", "stop"] }, "server": { "type": "string", "description": "New tunnel: the server it goes through." }, "local_port": { "type": "integer", "minimum": 1, "maximum": 65535, "description": "New tunnel: the port opened on this computer." }, "remote_host": { "type": "string", "description": "New tunnel: where it leads, seen from the server (default 127.0.0.1)." }, "remote_port": { "type": "integer", "minimum": 1, "maximum": 65535, "description": "New tunnel: the port it leads to." } }, "required": ["action"], "additionalProperties": false },
         },
     ])
 }

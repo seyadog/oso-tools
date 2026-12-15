@@ -71,13 +71,38 @@ struct File {
 pub struct Clusters {
     path: PathBuf,
     file: File,
+    /// When the file was last read or written by this process: a change made by hand later is picked up by `refresh`.
+    seen: Option<std::time::SystemTime>,
+}
+
+/// A namespace is a DNS label: always lower case (`Production` never exists in kubectl), no spaces around it.
+fn clean_namespace(c: &mut Cluster) {
+    c.namespace = c.namespace.trim().to_lowercase();
 }
 
 impl Clusters {
     pub fn load_from(dir: &Path) -> Clusters {
         let path = dir.join("clusters.json");
-        let file = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-        Clusters { path, file }
+        let (file, seen) = Self::read(&path);
+        Clusters { path, file, seen }
+    }
+
+    fn read(path: &Path) -> (File, Option<std::time::SystemTime>) {
+        let seen = std::fs::metadata(path).and_then(|m| m.modified()).ok();
+        let mut file: File = std::fs::read_to_string(path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        file.clusters.iter_mut().for_each(clean_namespace);
+        (file, seen)
+    }
+
+    /// Reads `clusters.json` again when it changed on disk (edited by hand, or by another oso): a running window used to
+    /// keep the clusters it had at start and ignore `via_server`, the ports or the namespace written later.
+    pub fn refresh(&mut self) {
+        let now = std::fs::metadata(&self.path).and_then(|m| m.modified()).ok();
+        if now != self.seen {
+            let (file, seen) = Self::read(&self.path);
+            self.file = file;
+            self.seen = seen;
+        }
     }
 
     pub fn list(&self) -> &[Cluster] {
@@ -105,6 +130,7 @@ impl Clusters {
     /// Adds (id 0) or replaces a cluster. Gives back its id.
     pub fn save(&mut self, mut c: Cluster) -> Result<u64> {
         c.name = c.name.trim().to_string();
+        clean_namespace(&mut c);
         if c.name.is_empty() {
             bail!("The cluster needs a name.");
         }
@@ -137,13 +163,14 @@ impl Clusters {
         self.write()
     }
 
-    fn write(&self) -> Result<()> {
+    fn write(&mut self) -> Result<()> {
         if let Some(dir) = self.path.parent() {
             std::fs::create_dir_all(dir)?;
         }
         let tmp = self.path.with_extension("json.tmp");
         std::fs::write(&tmp, serde_json::to_string_pretty(&self.file)?)?;
         std::fs::rename(tmp, &self.path)?;
+        self.seen = std::fs::metadata(&self.path).and_then(|m| m.modified()).ok();
         Ok(())
     }
 }

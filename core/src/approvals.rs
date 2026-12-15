@@ -44,6 +44,8 @@ struct Inner {
     next: u64,
     waiting: HashMap<u64, Option<Decision>>,
     notify: Option<Notify>,
+    /// Told when a request stops waiting without an answer (nobody answered in time): the window drops its card.
+    gone: Option<Arc<dyn Fn(u64) + Send + Sync>>,
 }
 
 pub struct Approvals {
@@ -64,6 +66,10 @@ impl Approvals {
     /// Where requests are shown (the window).
     pub fn on_request(&self, f: Notify) {
         self.inner.lock().unwrap_or_else(|e| e.into_inner()).notify = Some(f);
+    }
+
+    pub fn on_gone(&self, f: Arc<dyn Fn(u64) + Send + Sync>) {
+        self.inner.lock().unwrap_or_else(|e| e.into_inner()).gone = Some(f);
     }
 
     pub fn set_allow_all(&self, on: bool) {
@@ -103,6 +109,10 @@ impl Approvals {
             let left = end.saturating_duration_since(Instant::now());
             if left.is_zero() {
                 g.waiting.remove(&id);
+                if let Some(f) = g.gone.clone() {
+                    drop(g);
+                    f(id);
+                }
                 return Decision::Deny;
             }
             g = self.cv.wait_timeout(g, left).unwrap_or_else(|e| e.into_inner()).0;

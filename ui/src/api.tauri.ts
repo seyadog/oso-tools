@@ -52,6 +52,7 @@ export function tauriBackend(): Backend {
     integrationPlan: (agent, install) => call("integration_plan", { agent, install }),
     integrationApply: (agent, install) => call("integration_apply", { agent, install }),
     onApproval: (f) => void listen<ApprovalRequest>("approval", (e) => f(e.payload)),
+    onApprovalGone: (f) => void listen<number>("approval-gone", (e) => f(e.payload)),
     approvalAnswer: (id, decision) => call("approval_answer", { id, decision }),
     auditRecent: (limit) => call("audit_recent", { limit }),
     agentActivity: (limit) => call("agent_activity", { limit }),

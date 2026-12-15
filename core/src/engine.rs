@@ -1385,7 +1385,7 @@ impl Engine {
         }
     }
 
-    fn tunnel_start_fwd(&mut self, server_id: u64, fwd: Forward, use_vault: bool) -> std::result::Result<(), OpenError> {
+    pub fn tunnel_start_fwd(&mut self, server_id: u64, fwd: Forward, use_vault: bool) -> std::result::Result<(), OpenError> {
         let forward_id = fwd.id;
         let server = self.store.server(server_id).ok_or(OpenError::NoSuchServer)?.clone();
         if let Some(why) = connect::proxy_problem(&self.store, server_id) {

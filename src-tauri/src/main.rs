@@ -533,7 +533,9 @@ fn open_session(state: State<AppState>, server_id: u64, rows: u16, cols: u16, us
 /// The saved Kubernetes clusters.
 #[tauri::command]
 fn cluster_list(state: State<AppState>) -> Res<Vec<oso_core::k8s::Cluster>> {
-    Ok(engine!(state).clusters.list().to_vec())
+    let mut e = engine!(state);
+    e.clusters.refresh();
+    Ok(e.clusters.list().to_vec())
 }
 
 /// Saves a cluster (id 0: a new one) and returns its id.
@@ -742,7 +744,8 @@ fn notify(title: String, body: String) {
 fn notify_agent(app: tauri::AppHandle, title: String, body: String, sid: u64) {
     let cut = |s: String| s.chars().take(200).collect::<String>();
     let child = std::process::Command::new("notify-send")
-        .args(["--app-name=oso", "--icon=oso", "--action=default=Open"])
+        // one card at a time (a new one replaces the old) and it goes away by itself: they used to pile up for hours
+        .args(["--app-name=oso", "--icon=oso", "--action=default=Open", "--expire-time=120000", "--hint=string:x-canonical-private-synchronous:oso-agent"])
         .arg("--")
         .arg(cut(title))
         .arg(cut(body))
@@ -1130,6 +1133,10 @@ fn main() {
                     let what: String = r.command.chars().take(120).collect();
                     notify_agent(shown.clone(), "oso: an agent is asking".into(), format!("{}: {what}", r.label), 0);
                 }
+            }));
+            let gone = app.handle().clone();
+            approvals.on_gone(Arc::new(move |id| {
+                let _ = gone.emit("approval-gone", id);
             }));
             let handler = Arc::new(oso_core::agent_api::Handler::new(Arc::clone(&engine), Arc::clone(&approvals)));
             let agent_side = Arc::clone(&handler);
