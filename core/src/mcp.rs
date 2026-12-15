@@ -32,17 +32,17 @@ pub fn tools() -> Value {
         {
             "name": "oso_run",
             "description": "Run one command on a server through ssh, with no terminal, and get its stdout, stderr and exit code (each cut at 64 KB). oso logs in with the saved credentials for you. The user is asked to approve it, seeing the exact command, unless the server was set to let read-only commands through and this is one; production servers always ask. Pass the whole command line as one string. Prefer commands that only read. If the user says no, do not retry the same command. A command that uses sudo runs with no terminal, so a sudo that asks for a password cannot be answered; if it fails because of sudo the answer carries a `sudo_note` (a server that lets this user run `sudo -n` without a password works here as it is). When ssh itself fails (exit 255) the answer carries an `ssh_hint` with the likely cause. Never hide a command's errors (2>/dev/null) when you need to know why it failed.",
-            "inputSchema": { "type": "object", "properties": { "host": host, "command": { "type": "string", "description": "The command line, run by the remote shell." }, "timeout_seconds": { "type": "integer", "minimum": 1, "maximum": 300, "description": "Default 60." } }, "required": ["host", "command"], "additionalProperties": false },
+            "inputSchema": { "type": "object", "properties": { "host": host, "command": { "type": "string", "description": "The command line, run by the remote shell." }, "timeout_seconds": { "type": "integer", "minimum": 1, "maximum": 1800, "description": "Default 60." } }, "required": ["host", "command"], "additionalProperties": false },
         },
         {
             "name": "oso_sudo",
             "description": "Run a command with sudo, on THIS computer or, with `host`, on a server. Use this whenever you need sudo: never ask the user to copy the command into a terminal. oso types the saved sudo password (of this computer, or of that server); you never see it. The user is asked to approve the exact command each time. On a server a sudo password must be saved for it; the login can be by key or by password.",
-            "inputSchema": { "type": "object", "properties": { "host": { "type": "string", "description": "A server name from oso_hosts. Leave out to run on this computer." }, "command": { "type": "string", "description": "The command, without the word sudo; it runs as `sudo sh -c`." }, "timeout_seconds": { "type": "integer", "minimum": 1, "maximum": 300 } }, "required": ["command"], "additionalProperties": false },
+            "inputSchema": { "type": "object", "properties": { "host": { "type": "string", "description": "A server name from oso_hosts. Leave out to run on this computer." }, "command": { "type": "string", "description": "The command, without the word sudo; it runs as `sudo sh -c`." }, "timeout_seconds": { "type": "integer", "minimum": 1, "maximum": 1800 } }, "required": ["command"], "additionalProperties": false },
         },
         {
             "name": "oso_run_with",
             "description": "Run a command on THIS computer with some secrets put in its environment, for secrets that are not already in your terminal (oso_context lists them under secrets_you_can_use_with_oso_run_with). The command reads them as environment variables; their values are blanked out of what you get back. The user is asked to approve it each time.",
-            "inputSchema": { "type": "object", "properties": { "command": { "type": "string" }, "secrets": { "type": "array", "items": { "type": "string" }, "description": "Names of the secrets, as oso_context lists them." }, "timeout_seconds": { "type": "integer", "minimum": 1, "maximum": 300 } }, "required": ["command", "secrets"], "additionalProperties": false },
+            "inputSchema": { "type": "object", "properties": { "command": { "type": "string" }, "secrets": { "type": "array", "items": { "type": "string" }, "description": "Names of the secrets, as oso_context lists them." }, "timeout_seconds": { "type": "integer", "minimum": 1, "maximum": 1800 } }, "required": ["command", "secrets"], "additionalProperties": false },
         },
         {
             "name": "oso_put",
@@ -57,7 +57,7 @@ pub fn tools() -> Value {
         {
             "name": "oso_kubectl",
             "description": "Run kubectl on one of the Kubernetes clusters the user saved in oso (oso_context lists them under kubernetes_clusters). oso picks the kubeconfig, context and login: never pass --kubeconfig, --context, --server, --token or --as, and never ask for a kubeconfig. `args` are the words after kubectl, as a list. Plain reads (get, describe, logs, top, ...) can run without asking depending on the cluster's rule; anything else (apply, delete, scale, exec, rollout ...) asks the user each time, and a production cluster always asks. `get secrets` always asks. Output is cut at a limit: narrow it with -n, -l or --tail.",
-            "inputSchema": { "type": "object", "properties": { "cluster": { "type": "string", "description": "The cluster's name." }, "args": { "type": "array", "items": { "type": "string" }, "description": "The words after kubectl, e.g. [\"get\", \"pods\", \"-n\", \"web\"]. No shell: each item is one argument." }, "timeout_seconds": { "type": "integer", "minimum": 1, "maximum": 300 } }, "required": ["cluster", "args"], "additionalProperties": false },
+            "inputSchema": { "type": "object", "properties": { "cluster": { "type": "string", "description": "The cluster's name." }, "args": { "type": "array", "items": { "type": "string" }, "description": "The words after kubectl, e.g. [\"get\", \"pods\", \"-n\", \"web\"]. No shell: each item is one argument." }, "timeout_seconds": { "type": "integer", "minimum": 1, "maximum": 1800 } }, "required": ["cluster", "args"], "additionalProperties": false },
         },
         {
             "name": "oso_focus",

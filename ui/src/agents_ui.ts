@@ -56,6 +56,8 @@ export class ApprovalQueue {
 
   /** "Allow all": requests are allowed without asking, except those on a production host and sudo and run_with. oso remembers it (settings.json), also after a restart. */
   private allowAllOn = false;
+  /** "Allow all, production too": its own button; production requests go through as well. */
+  private allowProdOn = false;
 
   constructor(private ctx: QueueCtx) {}
 
@@ -63,10 +65,15 @@ export class ApprovalQueue {
     return this.allowAllOn;
   }
 
+  get allowProd(): boolean {
+    return this.allowAllOn && this.allowProdOn;
+  }
+
   /** Reads what oso remembered (Allow all or Ask) when the window starts. */
   async restore() {
     try {
       this.allowAllOn = await this.ctx.be.allowAll();
+      this.allowProdOn = await this.ctx.be.allowProd();
       this.changed();
     } catch {
       /* the old way: Ask */
@@ -75,7 +82,14 @@ export class ApprovalQueue {
 
   /** What "Allow all" may answer by itself: a command or a tunnel. Never sudo or a command with a secret: those always wait for a person. File copies and commands are covered. */
   private coveredByAllowAll(r: ApprovalRequest): boolean {
-    return !r.production && !["sudo", "run_with"].includes(r.action);
+    return (!r.production || this.allowProd) && !["sudo", "run_with"].includes(r.action);
+  }
+
+  /** Ask (false, false), Allow all (true, false) or Allow all with production (true, true). */
+  setMode(all: boolean, prod: boolean) {
+    this.allowProdOn = all && prod;
+    void this.ctx.be.setAllowProd(this.allowProdOn).catch(() => {});
+    this.setAllowAll(all);
   }
 
   setAllowAll(on: boolean) {

@@ -553,6 +553,9 @@ mark.sudo { background: rgba(255, 215, 100, .2); color: var(--amber); border-rad
 .rp-mode .seg { background: none; border: 0; color: var(--muted); padding: 4px 12px; cursor: pointer; font: inherit; font-size: 12px; }
 .rp-mode .seg.on { background: var(--accent); color: #111; font-weight: 600; }
 .rp-mode.all .seg.on { background: var(--amber); }
+.rp-mode .seg.prod.on { background: #ff5c7a; color: #111; }
+.rp-mode .seg.prod:not(.on) { color: #ff5c7a; }
+.rp-mode .segs { flex-wrap: wrap; }
 .rp-mode small { display: block; margin-top: 6px; color: var(--amber); font-size: 12px; line-height: 1.35; }
 .vault-btn { display: inline-flex; align-items: center; gap: 6px; }
 .vault-btn.open { color: var(--green); }

@@ -346,7 +346,7 @@ export class RightPanel {
     const nowS = Math.floor(now / 1000);
     const pending = this.ctx.queue.list();
     this.agentRows = sortAgents(this.ctx.agents());
-    const sig = JSON.stringify([this.tab, this.paused, this.filterHost, this.agentRows.map((r) => [r.sid, r.name, r.where, r.folder, r.branch, r.state, openFor(r.since, now), r.space]), this.ctx.savedAgents().map((s) => [s.cwd, s.kind, openFor(s.last, now)]), pending.map((r) => r.id), this.ctx.queue.allowAll, this.activity.map((a) => [a.id, a.ts, a.updated, a.state, ago(a.ts, nowS)]), [...this.expanded]]);
+    const sig = JSON.stringify([this.tab, this.paused, this.filterHost, this.agentRows.map((r) => [r.sid, r.name, r.where, r.folder, r.branch, r.state, openFor(r.since, now), r.space]), this.ctx.savedAgents().map((s) => [s.cwd, s.kind, openFor(s.last, now)]), pending.map((r) => r.id), this.ctx.queue.allowAll, this.ctx.queue.allowProd, this.activity.map((a) => [a.id, a.ts, a.updated, a.state, ago(a.ts, nowS)]), [...this.expanded]]);
     if (!force && sig === this.sig) return;
     this.sig = sig;
     const cur = this.body.querySelector(".rp-scroll") as HTMLElement | null;
@@ -442,10 +442,11 @@ export class RightPanel {
   private activitySection(pending: ApprovalRequest[], nowS: number): HTMLElement {
     const list = el("div", { class: "rp-scroll" });
     const q = this.ctx.queue;
-    const mode = (on: boolean, text: string, tip: string) => {
-      const b = el("button", { class: `seg${q.allowAll === on ? " on" : ""}`, type: "button", title: tip, "aria-pressed": String(q.allowAll === on), "data-act": on ? "allow-all" : "ask" }, text);
+    const mode = (all: boolean, prod: boolean, text: string, tip: string) => {
+      const active = q.allowAll === all && (!all || q.allowProd === prod);
+      const b = el("button", { class: `seg${active ? " on" : ""}${prod ? " prod" : ""}`, type: "button", title: tip, "aria-pressed": String(active), "data-act": prod ? "allow-prod" : all ? "allow-all" : "ask" }, text);
       b.onclick = () => {
-        q.setAllowAll(on);
+        q.setMode(all, prod);
         this.render();
       };
       return b;
@@ -469,8 +470,8 @@ export class RightPanel {
       el(
         "div",
         { class: `rp-mode${q.allowAll ? " all" : ""}` },
-        el("div", { class: "segs", role: "group", "aria-label": "What oso does when an agent asks" }, mode(false, "Ask", "Every request waits for your answer"), mode(true, "Allow all", "Allow commands without asking, except on production hosts; sudo and commands with secrets always ask. oso remembers it.")),
-        q.allowAll ? el("small", {}, "Everything is allowed without asking, except hosts marked production. oso remembers this choice.") : null,
+        el("div", { class: "segs", role: "group", "aria-label": "What oso does when an agent asks" }, mode(false, false, "Ask", "Every request waits for your answer"), mode(true, false, "Allow all", "Allow commands without asking, except on production hosts; sudo and commands with secrets always ask. oso remembers it."), mode(true, true, "Allow all + production", "Also production hosts and clusters go through without asking. sudo and commands with secrets still ask. oso remembers it.")),
+        q.allowAll ? el("small", {}, q.allowProd ? "Everything is allowed without asking, PRODUCTION INCLUDED (sudo and commands with secrets still ask). oso remembers this choice." : "Everything is allowed without asking, except hosts marked production. oso remembers this choice.") : null,
       ),
     );
     for (const r of pending) list.append(this.pendingCard(r));

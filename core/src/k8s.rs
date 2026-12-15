@@ -40,6 +40,24 @@ pub struct Cluster {
     /// The port the tunnel opens on this computer (0 = one that depends on the cluster, so two clusters never clash).
     #[serde(default)]
     pub local_port: u16,
+    /// Through a server: the address of the API as that server sees it (empty = the server itself, 127.0.0.1).
+    #[serde(default)]
+    pub api_host: String,
+    /// Through a server: run kubectl on THIS computer (its kubeconfig, its files for `apply -f` and `cp`) and reach the API
+    /// by the tunnel of `via_server`, instead of running kubectl inside the server.
+    #[serde(default)]
+    pub kubectl_here: bool,
+}
+
+/// kubectl runs on this computer and reaches the API by the tunnel through the server.
+pub fn through_tunnel(c: &Cluster) -> bool {
+    c.via_server.is_some() && c.kubectl_here
+}
+
+/// Where the tunnel leads, seen from the server.
+pub fn api_host(c: &Cluster) -> String {
+    let h = c.api_host.trim();
+    if h.is_empty() { "127.0.0.1".into() } else { h.to_string() }
 }
 
 /// Where the cluster's API is on its server.
@@ -142,7 +160,11 @@ impl Clusters {
                 bail!("The {what} has a character that is not allowed.");
             }
         }
-        if c.via_server.is_some() {
+        if c.api_host.contains(|ch: char| !(ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | ':' | '_'))) {
+            bail!("The API address is a host name or an address.");
+        }
+        c.api_host = c.api_host.trim().to_string();
+        if c.via_server.is_some() && !c.kubectl_here {
             c.kubeconfig.clear();
         }
         if c.id == 0 {
@@ -200,11 +222,19 @@ pub fn asked_line(_c: &Cluster, args: &[String]) -> String {
 /// `rest` is already shell text (a person's own words, or words made with `quote`).
 pub fn full_line(c: &Cluster, rest: &str) -> String {
     let mut parts = vec![program(c)];
-    if c.via_server.is_none() && !c.kubeconfig.trim().is_empty() {
+    if (c.via_server.is_none() || c.kubectl_here) && !c.kubeconfig.trim().is_empty() {
         parts.push(format!("--kubeconfig {}", quote(&expand_home(c.kubeconfig.trim()))));
     }
     if !c.context.trim().is_empty() {
         parts.push(format!("--context {}", quote(c.context.trim())));
+    }
+    if through_tunnel(c) {
+        // the API is reached by the local end of the tunnel; its certificate is checked against the address it really has
+        parts.push(format!("--server {}", quote(&tunnel_url(c))));
+        let host = api_host(c);
+        if host != "127.0.0.1" {
+            parts.push(format!("--tls-server-name {}", quote(&host)));
+        }
     }
     if !c.namespace.trim().is_empty() && !rest.split_whitespace().any(|w| matches!(w, "-n" | "--namespace" | "-A" | "--all-namespaces") || w.starts_with("--namespace=")) {
         parts.push(format!("-n {}", quote(c.namespace.trim())));
@@ -273,6 +303,23 @@ mod tests {
         c.via_server = Some(3);
         c.kubectl = "k3s kubectl".into();
         assert_eq!(full_line(&c, "get nodes"), "k3s kubectl --context prod -n web get nodes", "no local kubeconfig through a server");
+    }
+
+    #[test]
+    fn a_cluster_through_a_tunnel_runs_kubectl_here_with_the_local_end_and_the_real_name() {
+        let mut c = cl();
+        c.id = 1;
+        c.via_server = Some(17);
+        c.kubectl_here = true;
+        c.kubeconfig = "/home/u/k.yaml".into();
+        c.context = "ctx".into();
+        c.namespace = "production".into();
+        c.api_host = "192.168.59.3".into();
+        c.local_port = 16443;
+        assert!(through_tunnel(&c));
+        assert_eq!(full_line(&c, "get pods"), "kubectl --kubeconfig /home/u/k.yaml --context ctx --server https://127.0.0.1:16443 --tls-server-name 192.168.59.3 -n production get pods");
+        c.kubectl_here = false;
+        assert!(!through_tunnel(&c), "without the switch it still runs inside the server");
     }
 
     #[test]

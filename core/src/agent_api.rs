@@ -34,7 +34,7 @@ const APPROVAL_WAIT: Duration = Duration::from_secs(45 * 60);
 const GRANT: Duration = Duration::from_secs(3600);
 const UNLOCK_WAIT: Duration = Duration::from_secs(180);
 const DEFAULT_TIMEOUT: u64 = 60;
-const MAX_TIMEOUT: u64 = 300;
+const MAX_TIMEOUT: u64 = 1800;
 /// A file transfer may take longer than a command.
 const TRANSFER_TIMEOUT: u64 = 600;
 const MAX_TRANSFER_TIMEOUT: u64 = 3600;
@@ -1454,7 +1454,7 @@ impl Handler {
                 Ok(c) => c.clone(),
                 Err(m) => return no(m),
             };
-            let via = match c.via_server {
+            let via = match c.via_server.filter(|_| !crate::k8s::through_tunnel(&c)) {
                 Some(id) => match e.store.server(id) {
                     Some(s) => Some(s.name.clone()),
                     None => return no(format!("The server that cluster {:?} goes through no longer exists: ask the user to edit the cluster in oso.", c.name)),
@@ -1488,6 +1488,9 @@ impl Handler {
                 }
             },
         }
+        if let Err(m) = self.ensure_cluster_tunnel(&cluster) {
+            return no(m);
+        }
         let mut cmd = Command::new("sh");
         cmd.args(["-c", &full]).env_clear().envs(connect::client_env());
         if let Some(h) = directories::BaseDirs::new() {
@@ -1495,6 +1498,39 @@ impl Handler {
         }
         let result = run_capture(cmd, None, Duration::from_secs(timeout_s));
         self.finish_local(ctx, "kubectl", &host, &asked, result, &[])
+    }
+
+    /// A cluster whose kubectl runs here and reaches the API through a server: the tunnel must be up. It is the cluster's own
+    /// tunnel (the one in the Kubernetes panel), started here when it is not already on.
+    fn ensure_cluster_tunnel(&self, c: &crate::k8s::Cluster) -> Result<(), String> {
+        if !crate::k8s::through_tunnel(c) {
+            return Ok(());
+        }
+        let (server_id, forward_id) = (c.via_server.unwrap_or(0), crate::k8s::TUNNEL_BASE + c.id);
+        let state = |e: &mut crate::engine::Engine| e.tunnels().into_iter().find(|t| t.server_id == server_id && t.forward_id == forward_id);
+        {
+            let mut e = self.engine();
+            match state(&mut e) {
+                Some(t) if t.state == "up" => return Ok(()),
+                _ => {}
+            }
+            if let Err(err) = e.cluster_tunnel_start(c.id, true) {
+                return Err(match err {
+                    crate::engine::OpenError::VaultLocked => "oso's vault is locked: ask the person to unlock it, then try again.".to_string(),
+                    other => format!("Could not open the tunnel of cluster {:?}: {other:?}", c.name),
+                });
+            }
+        }
+        let end = Instant::now() + Duration::from_secs(15);
+        loop {
+            let st = state(&mut self.engine());
+            match st {
+                Some(t) if t.state == "up" => return Ok(()),
+                Some(t) if t.state == "failed" => return Err(format!("The tunnel of cluster {:?} failed: {}", c.name, t.message)),
+                _ if Instant::now() > end => return Err(format!("The tunnel of cluster {:?} did not come up in 15 seconds.", c.name)),
+                _ => std::thread::sleep(Duration::from_millis(200)),
+            }
+        }
     }
 
     /// For the window (the person asked, so nothing is asked again): what a **read-only** kubectl command prints on a cluster.
@@ -1507,7 +1543,7 @@ impl Handler {
             let mut e = self.engine();
             e.clusters.refresh();
             let c = e.clusters.get(id).cloned().ok_or("That cluster no longer exists.")?;
-            let t = match c.via_server {
+            let t = match c.via_server.filter(|_| !crate::k8s::through_tunnel(&c)) {
                 Some(sid) => {
                     let s = e.store.server(sid).ok_or("The server of this cluster no longer exists.")?;
                     if let Some(why) = connect::proxy_problem(&e.store, sid).or_else(|| connect::key_problem(&e.store, sid)) {
@@ -1537,6 +1573,7 @@ impl Handler {
                 (c.stdout, c.stderr, c.code, hide)
             }
             None => {
+                self.ensure_cluster_tunnel(&cluster)?;
                 let mut cmd = Command::new("sh");
                 cmd.args(["-c", &full]).env_clear().envs(connect::client_env());
                 if let Some(h) = directories::BaseDirs::new() {

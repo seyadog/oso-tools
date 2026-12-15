@@ -1374,7 +1374,7 @@ impl Engine {
         let Some(server_id) = c.via_server else {
             return Err(OpenError::Other("This cluster is reached from this computer: it needs no tunnel.".into()));
         };
-        let fwd = Forward { id: crate::k8s::TUNNEL_BASE + c.id, name: c.name.clone(), auto: false, kind: ForwardKind::Local, bind_port: crate::k8s::local_port(&c), host: "127.0.0.1".into(), port: crate::k8s::api_port(&c) };
+        let fwd = Forward { id: crate::k8s::TUNNEL_BASE + c.id, name: c.name.clone(), auto: false, kind: ForwardKind::Local, bind_port: crate::k8s::local_port(&c), host: crate::k8s::api_host(&c), port: crate::k8s::api_port(&c) };
         self.tunnel_start_fwd(server_id, fwd, use_vault)
     }
 

@@ -53,6 +53,8 @@ pub struct Approvals {
     cv: Condvar,
     /// "Allow all": everything is allowed once without asking, except on production servers.
     allow_all: std::sync::atomic::AtomicBool,
+    /// "Allow all, production too": the same, production included (a separate choice of the person).
+    allow_prod: std::sync::atomic::AtomicBool,
 }
 
 /// More than this waiting at once is an agent in a loop, not a person being asked.
@@ -60,7 +62,7 @@ const MAX_WAITING: usize = 12;
 
 impl Approvals {
     pub fn new() -> Arc<Approvals> {
-        Arc::new(Approvals { inner: Mutex::new(Inner::default()), cv: Condvar::new(), allow_all: Default::default() })
+        Arc::new(Approvals { inner: Mutex::new(Inner::default()), cv: Condvar::new(), allow_all: Default::default(), allow_prod: Default::default() })
     }
 
     /// Where requests are shown (the window).
@@ -76,13 +78,21 @@ impl Approvals {
         self.allow_all.store(on, std::sync::atomic::Ordering::Relaxed);
     }
 
+    pub fn set_allow_prod(&self, on: bool) {
+        self.allow_prod.store(on, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    pub fn allow_prod(&self) -> bool {
+        self.allow_prod.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
     pub fn allow_all(&self) -> bool {
         self.allow_all.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     /// Shows the request and waits for the answer. No window, too many waiting, or no answer in `wait`: no.
     pub fn ask(&self, mut req: ApprovalRequest, wait: Duration) -> Decision {
-        if self.allow_all() && !req.production {
+        if self.allow_all() && (!req.production || self.allow_prod()) {
             return Decision::Once;
         }
         let (id, notify) = {
@@ -162,6 +172,18 @@ mod tests {
         let r = seen.lock().unwrap()[0].clone();
         assert_eq!((r.label.as_str(), r.command.as_str(), r.id), ("Claude in example-api, pane 2", "df -h", 1));
         assert_eq!(a.waiting(), 0);
+    }
+
+    #[test]
+    fn allow_all_skips_production_only_with_its_own_switch() {
+        let a = Approvals::new();
+        a.set_allow_all(true);
+        let mut prod = req();
+        prod.production = true;
+        assert_eq!(a.ask(req(), Duration::from_millis(50)), Decision::Once, "a plain request goes through");
+        assert_eq!(a.ask(prod.clone(), Duration::from_millis(50)), Decision::Deny, "production still asks (no window here: no)");
+        a.set_allow_prod(true);
+        assert_eq!(a.ask(prod, Duration::from_millis(50)), Decision::Once, "with the production switch it goes through");
     }
 
     #[test]

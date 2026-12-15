@@ -265,7 +265,7 @@ export function clusterForm(ctx: K8sCtx, existing: Cluster | null) {
     form.onsubmit = async (e) => {
       e.preventDefault();
       if (!name.value.trim()) return void (err.textContent = "The cluster needs a name");
-      const next: Cluster = { ...c, name: name.value.trim(), via_server: via.value ? Number(via.value) : null, kubeconfig: via.value ? "" : kubeconfig.value.trim(), kubectl: program.value.trim(), context: context.value.trim(), namespace: namespace.value.trim(), env_kind: (env.value || null) as Cluster["env_kind"], ai_policy: policy.value as Cluster["ai_policy"], notes: notes.value.trim(), api_port: via.value ? Number(apiPort.value) || 0 : 0, local_port: via.value ? Number(localPort.value) || 0 : 0 };
+      const next: Cluster = { ...c, name: name.value.trim(), via_server: via.value ? Number(via.value) : null, kubeconfig: via.value && !c.kubectl_here ? "" : kubeconfig.value.trim(), kubectl: program.value.trim(), context: context.value.trim(), namespace: namespace.value.trim(), env_kind: (env.value || null) as Cluster["env_kind"], ai_policy: policy.value as Cluster["ai_policy"], notes: notes.value.trim(), api_port: via.value ? Number(apiPort.value) || 0 : 0, local_port: via.value ? Number(localPort.value) || 0 : 0 };
       for (const v of [next.api_port, next.local_port]) if (v && (v < 1 || v > 65535)) return void (err.textContent = "A port is a number from 1 to 65535");
       try {
         const id = await ctx.be.clusterSave(next);

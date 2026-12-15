@@ -296,6 +296,18 @@ fn set_allow_all(state: State<AppState>, on: bool) {
 }
 
 #[tauri::command]
+fn allow_prod(state: State<AppState>) -> bool {
+    state.approvals.allow_prod()
+}
+
+/// "Allow all, production too": its own switch, kept on disk like the other.
+#[tauri::command]
+fn set_allow_prod(state: State<AppState>, on: bool) {
+    state.approvals.set_allow_prod(on);
+    oso_core::settings::save_key_in(&oso_core::store::Store::config_dir(), "allow_prod", json!(on));
+}
+
+#[tauri::command]
 fn vault_minutes() -> u64 {
     oso_core::settings::Settings::load().vault_minutes
 }
@@ -1121,6 +1133,7 @@ fn main() {
             // what AI agents ask of oso: shown to the person, who answers; it all goes in the audit log
             let approvals = oso_core::approvals::Approvals::new();
             approvals.set_allow_all(oso_core::settings::Settings::load().allow_all);
+            approvals.set_allow_prod(oso_core::settings::Settings::load().allow_prod);
             let shown = app.handle().clone();
             approvals.on_request(Arc::new(move |r| {
                 let _ = shown.emit("approval", &r);
@@ -1251,6 +1264,8 @@ fn main() {
             proxy_save,
             proxy_delete,
             approval_answer,
+            allow_prod,
+            set_allow_prod,
             audit_recent,
             agent_activity,
             agent_activity_detail,

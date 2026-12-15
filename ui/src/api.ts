@@ -23,6 +23,10 @@ export interface Cluster {
   api_port: number;
   /** The port the tunnel opens on this computer (0 = one chosen from the cluster). */
   local_port: number;
+  /** Through a server: the API's address as the server sees it (empty = the server itself). */
+  api_host?: string;
+  /** Through a server: kubectl runs on this computer and reaches the API by the tunnel. */
+  kubectl_here?: boolean;
 }
 
 export interface Server {
@@ -446,6 +450,9 @@ export interface Backend {
   /** "Allow all" (true) or "Ask" (false): kept on disk by oso. */
   allowAll(): Promise<boolean>;
   setAllowAll(on: boolean): Promise<void>;
+  /** "Allow all, production too" (its own switch): also production hosts and clusters go through without asking. */
+  allowProd(): Promise<boolean>;
+  setAllowProd(on: boolean): Promise<void>;
   setVaultMinutes(minutes: number): Promise<void>;
   agentsPaused(): Promise<boolean>;
   setAgentsPaused(on: boolean): Promise<void>;

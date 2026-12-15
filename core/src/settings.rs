@@ -23,6 +23,9 @@ pub struct Settings {
     /// "Allow all" was on when oso last ran: it stays on (it is a choice, not a mood of this run).
     #[serde(default)]
     pub allow_all: bool,
+    /// "Allow all, production too" (its own button): production hosts and clusters are allowed without asking as well.
+    #[serde(default)]
+    pub allow_prod: bool,
 }
 
 fn four_hours() -> u64 {
@@ -35,7 +38,7 @@ fn terminal() -> String {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { theme: terminal(), active_space: None, view_all: false, reads_default_applied: false, vault_minutes: four_hours(), allow_all: false }
+        Settings { theme: terminal(), active_space: None, view_all: false, reads_default_applied: false, vault_minutes: four_hours(), allow_all: false, allow_prod: false }
     }
 }
 
